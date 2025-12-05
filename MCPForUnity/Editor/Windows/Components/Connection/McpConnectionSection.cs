@@ -44,6 +44,14 @@ namespace MCPForUnity.Editor.Windows.Components.Connection
         private Button testConnectionButton;
 
         private bool connectionToggleInProgress;
+        private Task verificationTask;
+        private string lastHealthStatus;
+
+        // Health status constants
+        private const string HealthStatusUnknown = "Unknown";
+        private const string HealthStatusHealthy = "Healthy";
+        private const string HealthStatusPingFailed = "Ping Failed";
+        private const string HealthStatusUnhealthy = "Unhealthy";
 
         // Events
         public event Action OnManualConfigUpdateRequested;
@@ -165,6 +173,10 @@ namespace MCPForUnity.Editor.Windows.Components.Connection
                 statusIndicator.RemoveFromClassList("disconnected");
                 statusIndicator.AddToClassList("connected");
                 connectionToggleButton.text = "End Session";
+                
+                // Force the UI to reflect the actual port being used
+                unityPortField.value = bridgeService.CurrentPort.ToString();
+                unityPortField.SetEnabled(false);
             }
             else
             {
@@ -172,17 +184,18 @@ namespace MCPForUnity.Editor.Windows.Components.Connection
                 statusIndicator.RemoveFromClassList("connected");
                 statusIndicator.AddToClassList("disconnected");
                 connectionToggleButton.text = "Start Session";
+                
+                unityPortField.SetEnabled(true);
 
-                healthStatusLabel.text = "Unknown";
+                healthStatusLabel.text = HealthStatusUnknown;
                 healthIndicator.RemoveFromClassList("healthy");
                 healthIndicator.RemoveFromClassList("warning");
                 healthIndicator.AddToClassList("unknown");
-            }
-
-            int savedPort = EditorPrefs.GetInt(EditorPrefKeys.UnitySocketPort, 0);
-            if (savedPort == 0)
-            {
-                unityPortField.value = bridgeService.CurrentPort.ToString();
+                
+                int savedPort = EditorPrefs.GetInt(EditorPrefKeys.UnitySocketPort, 0);
+                unityPortField.value = (savedPort == 0 
+                    ? bridgeService.CurrentPort 
+                    : savedPort).ToString();
             }
         }
 
@@ -409,14 +422,32 @@ namespace MCPForUnity.Editor.Windows.Components.Connection
 
         public async Task VerifyBridgeConnectionAsync()
         {
+            // Prevent concurrent verification calls
+            if (verificationTask != null && !verificationTask.IsCompleted)
+            {
+                return;
+            }
+
+            verificationTask = VerifyBridgeConnectionInternalAsync();
+            await verificationTask;
+        }
+
+        private async Task VerifyBridgeConnectionInternalAsync()
+        {
             var bridgeService = MCPServiceLocator.Bridge;
             if (!bridgeService.IsRunning)
             {
-                healthStatusLabel.text = "Disconnected";
+                healthStatusLabel.text = HealthStatusUnknown;
                 healthIndicator.RemoveFromClassList("healthy");
                 healthIndicator.RemoveFromClassList("warning");
                 healthIndicator.AddToClassList("unknown");
-                McpLog.Warn("Cannot verify connection: Bridge is not running");
+                
+                // Only log if state changed
+                if (lastHealthStatus != HealthStatusUnknown)
+                {
+                    McpLog.Warn("Cannot verify connection: Bridge is not running");
+                    lastHealthStatus = HealthStatusUnknown;
+                }
                 return;
             }
 
@@ -426,23 +457,45 @@ namespace MCPForUnity.Editor.Windows.Components.Connection
             healthIndicator.RemoveFromClassList("warning");
             healthIndicator.RemoveFromClassList("unknown");
 
+            string newStatus;
             if (result.Success && result.PingSucceeded)
             {
-                healthStatusLabel.text = "Healthy";
+                newStatus = HealthStatusHealthy;
+                healthStatusLabel.text = newStatus;
                 healthIndicator.AddToClassList("healthy");
-                McpLog.Debug($"Connection verification successful: {result.Message}");
+                
+                // Only log if state changed
+                if (lastHealthStatus != newStatus)
+                {
+                    McpLog.Debug($"Connection verification successful: {result.Message}");
+                    lastHealthStatus = newStatus;
+                }
             }
             else if (result.HandshakeValid)
             {
-                healthStatusLabel.text = "Ping Failed";
+                newStatus = HealthStatusPingFailed;
+                healthStatusLabel.text = newStatus;
                 healthIndicator.AddToClassList("warning");
-                McpLog.Warn($"Connection verification warning: {result.Message}");
+                
+                // Log once per distinct warning state
+                if (lastHealthStatus != newStatus)
+                {
+                    McpLog.Warn($"Connection verification warning: {result.Message}");
+                    lastHealthStatus = newStatus;
+                }
             }
             else
             {
-                healthStatusLabel.text = "Unhealthy";
+                newStatus = HealthStatusUnhealthy;
+                healthStatusLabel.text = newStatus;
                 healthIndicator.AddToClassList("warning");
-                McpLog.Error($"Connection verification failed: {result.Message}");
+                
+                // Log once per distinct error state
+                if (lastHealthStatus != newStatus)
+                {
+                    McpLog.Error($"Connection verification failed: {result.Message}");
+                    lastHealthStatus = newStatus;
+                }
             }
         }
     }

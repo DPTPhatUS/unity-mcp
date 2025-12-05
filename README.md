@@ -185,6 +185,8 @@ Keep the process running while clients are connected.
 ### 🛠️ Step 3: Configure Your MCP Client
 Connect your MCP Client (Claude, Cursor, etc.) to the HTTP server from Step 2 (auto) or via Manual Configuration (below).
 
+For **Claude Desktop** Users, try using our manually scrapped Unity_Skills by downloading and uploading the claude_skill_unity.zip following this [link](https://www.claude.com/blog/skills).
+
 **Option A: Auto-Setup (Recommended for Claude/Cursor/VSC Copilot)**
 
 1. In Unity, go to `Window > MCP for Unity`.
@@ -244,7 +246,7 @@ claude mcp add --scope user UnityMCP -- "C:/Users/USERNAME/AppData/Local/Microso
 ```json
 {
   "mcpServers": {
-    "UnityMCP": {
+    "unityMCP": {
       "url": "http://localhost:8080/mcp"
     }
   }
@@ -283,7 +285,7 @@ Switch the Unity transport dropdown to `Stdio`, then use one of the following `c
 ```json
 {
   "mcpServers": {
-    "UnityMCP": {
+    "unityMCP": {
       "command": "uv",
       "args": [
         "run",
@@ -303,7 +305,7 @@ Switch the Unity transport dropdown to `Stdio`, then use one of the following `c
 ```json
 {
   "mcpServers": {
-    "UnityMCP": {
+    "unityMCP": {
       "command": "C:/Users/YOUR_USERNAME/AppData/Local/Microsoft/WinGet/Links/uv.exe",
       "args": [
         "run",
